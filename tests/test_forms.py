@@ -3,6 +3,7 @@ from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
 from django.utils import timezone
@@ -55,6 +56,20 @@ class FormTests(TestCase):
         self.client.get(response.url)
         self.assertEqual(Task.objects.filter(name=task.name).count(), 1)
         self.assertEqual(task.description, "Подробности задачи")
+
+    def test_owner_comes_from_session_and_survives_edit(self):
+        users = get_user_model().objects
+        author = users.create_user(username="author")
+        other = users.create_user(username="other")
+        self.client.force_login(author)
+        payload = {**self.payload, "owner": other.pk}
+        self.client.post("/tasks/create/", payload)
+        task = Task.objects.get(name=self.payload["name"])
+        self.assertEqual(task.owner, author)
+        self.client.force_login(other)
+        self.client.post(f"/tasks/{task.pk}/edit/", payload)
+        task.refresh_from_db()
+        self.assertEqual(task.owner, author)
 
     def test_empty_post_is_bound_with_errors(self):
         response = self.client.post("/tasks/create/", {})

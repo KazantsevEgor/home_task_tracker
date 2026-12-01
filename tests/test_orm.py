@@ -57,13 +57,13 @@ class ORMTests(TestCase):
         page = response.context["page_obj"]
         self.assertEqual(page.paginator.count, 23)
         self.assertEqual([t.name for t in page], [
-            f"Search {i:02}" for i in range(10, 20)
+            f"Search {i:02}" for i in range(5, 10)
         ])
         self.assertContains(response, "category=Pagination")
         self.assertContains(response, "sort=name")
         self.assertContains(response, "q=Search")
         self.assertContains(response, "page=3")
-        for value, expected in [("abc", 1), ("999", 3), ("-1", 3)]:
+        for value, expected in [("abc", 1), ("999", 5), ("-1", 5)]:
             params["page"] = value
             self.assertEqual(self.client.get(
                 "/tasks/", params,

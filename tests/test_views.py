@@ -1,6 +1,8 @@
 import os
 import re
 import sys
+from datetime import date
+from unittest.mock import patch
 
 import django
 from django.test import Client
@@ -43,7 +45,8 @@ def test_task_list_shows_data_from_orm():
     html = response.content.decode()
     assert response.status_code == 200
     assert "Всего задач: 6" in html
-    assert html.count("task-card") == 6
+    assert html.count("task-card") == 5
+    assert get_html("/tasks/?page=2").count("task-card") == 1
     assert 'href="/tasks/1/"' in html
     assert "Убрать кухню" in html
 
@@ -65,7 +68,8 @@ def test_category_parameter_is_not_inserted_into_sql():
     assert "Задачи не найдены." in html
 
 
-def test_status_badges_come_from_model():
+@patch("task_pages.models.timezone.localdate", return_value=date(2026, 10, 1))
+def test_status_badges_come_from_model(_today):
     assert "task-status-overdue" in get_html("/tasks/1/")
     assert "task-status-completed" in get_html("/tasks/2/")
     assert "task-status-active" in get_html("/tasks/5/")

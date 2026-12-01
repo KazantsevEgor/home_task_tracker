@@ -1,8 +1,8 @@
-from django.shortcuts import render
+from django.views.generic import TemplateView
+
+from tracker.utils import DataMixin
 
 
-def index(request):
-    return render(
-        request,
-        "homepage/index.html",
-    )
+class HomePageView(DataMixin, TemplateView):
+    template_name = "homepage/index.html"
+    title_page = "Главная"

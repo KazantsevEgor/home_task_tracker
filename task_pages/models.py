@@ -1,5 +1,6 @@
 from uuid import uuid4
 
+from django.conf import settings
 from django.db import models
 from django.db.models.functions import ExtractYear
 from django.urls import reverse
@@ -51,6 +52,13 @@ class Task(models.Model):
         on_delete=models.PROTECT,
         related_name="tasks",
         verbose_name="Категория",
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Автор",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
     )
     description = models.TextField("Описание", blank=True)
     image = models.ImageField(

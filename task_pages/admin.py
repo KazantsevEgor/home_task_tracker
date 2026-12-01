@@ -44,10 +44,10 @@ class TaskAdmin(admin.ModelAdmin):
     ordering = ("deadline", "id")
     list_per_page = 20
     date_hierarchy = "deadline"
-    readonly_fields = ("slug", "deadline_year")
+    readonly_fields = ("slug", "deadline_year", "owner")
     autocomplete_fields = ("category",)
     fieldsets = (
-        (None, {"fields": ("name", "category", "description", "image")}),
+        (None, {"fields": ("name", "category", "owner", "description", "image")}),
         ("Выполнение", {"fields": ("deadline", "status")}),
         ("Вычисляемые значения", {"fields": ("slug", "deadline_year")}),
     )

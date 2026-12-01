@@ -1,66 +1,76 @@
 from django.contrib import messages
-from django.core.paginator import Paginator
+from django.contrib.messages.views import SuccessMessageMixin
 from django.db.models import Count, F, Min, Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
+from django.views.generic import CreateView, DetailView, ListView, UpdateView
+
+from tracker.utils import DataMixin
 
 from .forms import SORTS, DueDateForm, TaskFilterForm, TaskForm
 from .models import Category, Task
 
 
-@require_http_methods(["GET"])
-def tasks(request):
-    form = TaskFilterForm(request.GET or None)
-    data = {}
-    tasks_list = Task.objects.with_category()
-    if form.is_bound:
-        if form.is_valid():
-            data = form.cleaned_data
-        else:
-            tasks_list = tasks_list.none()
-    category = data.get("category")
-    if category:
-        tasks_list = tasks_list.filter(category=category)
-    status = data.get("status")
-    if status == "active":
-        tasks_list = tasks_list.active()
-    elif status == "completed":
-        tasks_list = tasks_list.completed()
-    elif status == "cancelled":
-        tasks_list = tasks_list.cancelled()
-    elif status == "overdue":
-        tasks_list = tasks_list.overdue()
-    if data.get("q"):
-        if data.get("search_in") == "name":
-            tasks_list = tasks_list.filter(name__icontains=data["q"])
-        else:
-            tasks_list = tasks_list.filter(
-                Q(name__icontains=data["q"]) | Q(category__name__icontains=data["q"])
-            )
-    if data.get("date"):
-        tasks_list = tasks_list.filter(deadline__lte=data["date"])
-    if data.get("from_date"):
-        tasks_list = tasks_list.filter(deadline__gte=data["from_date"])
-    sort = data.get("sort") or "deadline"
-    page = Paginator(tasks_list.order_by(*SORTS[sort]), 10).get_page(
-        request.GET.get("page")
-    )
-    params = request.GET.copy()
-    params.pop("page", None)
-    return render(
-        request,
-        "task_pages/task_list.html",
-        {
-            "form": form,
-            "tasks": page.object_list,
-            "page_obj": page,
-            "query_params": params.urlencode(),
-            "selected_category": category,
-            "sort": sort,
-            "invalid_date": bool(form.errors.get("date")),
-        },
-    )
+class TaskListView(DataMixin, ListView):
+    model = Task
+    template_name = "task_pages/task_list.html"
+    context_object_name = "tasks"
+    title_page = "Задачи"
+    ordering = SORTS["deadline"]
+    allow_empty = True
+    http_method_names = ["get"]
+
+    def get_queryset(self):
+        self.form = TaskFilterForm(self.request.GET or None)
+        queryset = Task.objects.with_category()
+        self.filters = {}
+        if self.form.is_bound:
+            if not self.form.is_valid():
+                return queryset.none()
+            self.filters = self.form.cleaned_data
+        data = self.filters
+        category = data.get("category")
+        if category:
+            queryset = queryset.filter(category=category)
+        status = data.get("status")
+        if status == "active":
+            queryset = queryset.active()
+        elif status == "completed":
+            queryset = queryset.completed()
+        elif status == "cancelled":
+            queryset = queryset.cancelled()
+        elif status == "overdue":
+            queryset = queryset.overdue()
+        if data.get("q"):
+            if data.get("search_in") == "name":
+                queryset = queryset.filter(name__icontains=data["q"])
+            else:
+                queryset = queryset.filter(
+                    Q(name__icontains=data["q"])
+                    | Q(category__name__icontains=data["q"])
+                )
+        if data.get("date"):
+            queryset = queryset.filter(deadline__lte=data["date"])
+        if data.get("from_date"):
+            queryset = queryset.filter(deadline__gte=data["from_date"])
+        return queryset.order_by(*SORTS.get(data.get("sort"), self.ordering))
+
+    def paginate_queryset(self, queryset, page_size):
+        # Сохраняем обработку неверного номера страницы из предыдущей версии.
+        paginator = self.get_paginator(queryset, page_size)
+        page = paginator.get_page(self.request.GET.get("page"))
+        return paginator, page, page.object_list, page.has_other_pages()
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["form"] = self.form
+        context["selected_category"] = self.filters.get("category")
+        context["invalid_date"] = bool(self.form.errors.get("date"))
+        context["sort"] = self.filters.get("sort") or "deadline"
+        context["tracker_active_count"] = Task.objects.active().count()
+        return context
 
 
 @require_http_methods(["GET"])
@@ -86,27 +96,27 @@ def tasks_related_data(request):
     )
 
 
-def task_detail(request, task_id=None, slug=None):
-    try:
-        task = Task.objects.with_category().get(
-            **({"slug": slug} if slug is not None else {"pk": task_id})
+class TaskDetailView(DataMixin, DetailView):
+    queryset = Task.objects.with_category().select_related("owner")
+    template_name = "task_pages/task_detail.html"
+    context_object_name = "task"
+    pk_url_kwarg = "task_id"
+
+    def get(self, request, *args, **kwargs):
+        try:
+            return super().get(request, *args, **kwargs)
+        except Http404:
+            context = self.get_mixin_context({}, title="Задача не найдена")
+            return self.render_to_response(context, status=404)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["title"] = self.object.name
+        context["related_tasks"] = (
+            self.object.category.tasks.exclude(pk=self.object.pk)
+            .select_related("category")[:3]
         )
-    except Task.DoesNotExist:
-        task = None
-    related_tasks = (
-        task.category.tasks.exclude(pk=task.pk).select_related("category")[:3]
-        if task
-        else []
-    )
-    return render(
-        request,
-        "task_pages/task_detail.html",
-        {
-            "task": task,
-            "related_tasks": related_tasks,
-        },
-        status=200 if task else 404,
-    )
+        return context
 
 
 def active_tasks(request):
@@ -191,39 +201,29 @@ def statistics(request):
     )
 
 
-@require_http_methods(["GET", "POST"])
-def task_create(request):
-    form = TaskForm(
-        request.POST if request.method == "POST" else None,
-        request.FILES if request.method == "POST" else None,
-    )
-    if request.method == "POST" and form.is_valid():
-        task = form.save()
-        messages.success(request, "Задача создана.")
-        return redirect(task)
-    return render(request, "task_pages/task_form.html", {"form": form})
+class TaskCreateView(DataMixin, SuccessMessageMixin, CreateView):
+    model = Task
+    form_class = TaskForm
+    template_name = "task_pages/task_form.html"
+    title_page = "Новая задача"
+    success_message = "Задача создана."
+    http_method_names = ["get", "post"]
+
+    def form_valid(self, form):
+        if self.request.user.is_authenticated:
+            form.instance.owner = self.request.user
+        return super().form_valid(form)
 
 
-@require_http_methods(["GET", "POST"])
-def task_edit(request, task_id):
-    task = get_object_or_404(Task, pk=task_id)
-    form = TaskForm(
-        request.POST if request.method == "POST" else None,
-        request.FILES if request.method == "POST" else None,
-        instance=task,
-    )
-    if request.method == "POST" and form.is_valid():
-        task = form.save()
-        messages.success(request, "Изменения сохранены.")
-        return redirect(task)
-    return render(
-        request,
-        "task_pages/task_form.html",
-        {
-            "form": form,
-            "task": task,
-        },
-    )
+class TaskUpdateView(DataMixin, SuccessMessageMixin, UpdateView):
+    model = Task
+    form_class = TaskForm
+    template_name = "task_pages/task_form.html"
+    context_object_name = "task"
+    pk_url_kwarg = "task_id"
+    title_page = "Редактирование задачи"
+    success_message = "Изменения сохранены."
+    http_method_names = ["get", "post"]
 
 
 @require_POST

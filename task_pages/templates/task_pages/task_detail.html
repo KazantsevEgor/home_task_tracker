@@ -1,13 +1,5 @@
 {% extends "base.html" %}
 
-{% block title %}
-    {% if task %}
-        {{ task.name }} - Трекер домашних задач
-    {% else %}
-        Задача не найдена - Трекер домашних задач
-    {% endif %}
-{% endblock %}
-
 {% block content %}
     {% if task %}
         <div class="card task-card">
@@ -33,6 +25,7 @@
                     <p>Изображение не загружено.</p>
                 {% endif %}
                 <p class="card-text">
+                    {% if task.owner %}<strong>Автор:</strong> {{ task.owner }}<br>{% endif %}
                     <strong>ID:</strong> {{ task.id }}
                 </p>
 

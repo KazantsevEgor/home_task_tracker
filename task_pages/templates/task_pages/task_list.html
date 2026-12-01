@@ -1,11 +1,7 @@
 {% extends "base.html" %}
 
-{% block title %}
-    Задачи - Трекер домашних задач
-{% endblock %}
-
 {% block content %}
-    <h1>Задачи</h1>
+    <h1>{{ title }}</h1>
 
     <p>
         Всего задач: {{ page_obj.paginator.count }}
@@ -36,11 +32,18 @@
     {% if page_obj.has_other_pages %}
         <nav aria-label="Страницы задач">
             {% if page_obj.has_previous %}
-                <a href="?{{ query_params }}&amp;page={{ page_obj.previous_page_number }}">Назад</a>
+                <a href="{% querystring page=page_obj.previous_page_number %}">Назад</a>
             {% endif %}
+            {% for number in paginator.page_range %}
+                {% if number == page_obj.number %}
+                    <strong aria-current="page">{{ number }}</strong>
+                {% else %}
+                    <a href="{% querystring page=number %}">{{ number }}</a>
+                {% endif %}
+            {% endfor %}
             <span>Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
             {% if page_obj.has_next %}
-                <a href="?{{ query_params }}&amp;page={{ page_obj.next_page_number }}">Вперёд</a>
+                <a href="{% querystring page=page_obj.next_page_number %}">Вперёд</a>
             {% endif %}
         </nav>
     {% endif %}
