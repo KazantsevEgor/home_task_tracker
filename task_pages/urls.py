@@ -6,6 +6,7 @@ app_name = 'tasks'
 
 urlpatterns = [
     path('', views.tasks, name='list'),
+    path('related-data/', views.tasks_related_data, name='related_data'),
     path('create/', views.task_create, name='create'),
     path('<int:task_id>/edit/', views.task_edit, name='edit'),
     path('<int:task_id>/cancel/', views.task_cancel, name='cancel'),

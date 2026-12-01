@@ -47,21 +47,30 @@ class Task(models.Model):
 
     name = models.CharField("Название", max_length=200)
     category = models.ForeignKey(
-        Category, on_delete=models.PROTECT, related_name="tasks",
+        Category,
+        on_delete=models.PROTECT,
+        related_name="tasks",
         verbose_name="Категория",
     )
     description = models.TextField("Описание", blank=True)
     image = models.ImageField(
-        "Изображение", upload_to="tasks/%Y/%m/", blank=True,
+        "Изображение",
+        upload_to="tasks/%Y/%m/",
+        blank=True,
     )
     deadline = models.DateField("Срок выполнения")
     status = models.CharField(
-        "Статус", max_length=10, choices=Status.choices, default=Status.ACTIVE,
+        "Статус",
+        max_length=10,
+        choices=Status.choices,
+        default=Status.ACTIVE,
     )
     slug = models.SlugField("Адрес", max_length=240, unique=True, blank=True)
     deadline_year = models.GeneratedField(
-        expression=ExtractYear("deadline"), output_field=models.IntegerField(),
-        db_persist=True, verbose_name="Год срока",
+        expression=ExtractYear("deadline"),
+        output_field=models.IntegerField(),
+        db_persist=True,
+        verbose_name="Год срока",
     )
     objects = TaskQuerySet.as_manager()
 
@@ -69,12 +78,14 @@ class Task(models.Model):
         ordering = ["deadline", "id"]
         verbose_name = "Задача"
         verbose_name_plural = "Задачи"
-        constraints = [models.CheckConstraint(
-            condition=models.Q(
-                status__in=["active", "completed", "cancelled"],
-            ),
-            name="task_valid_status",
-        )]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    status__in=["active", "completed", "cancelled"],
+                ),
+                name="task_valid_status",
+            )
+        ]
 
     @property
     def is_completed(self):
@@ -83,17 +94,16 @@ class Task(models.Model):
 
     @property
     def is_overdue(self):
-        return (self.status == self.Status.ACTIVE
-                and self.deadline < timezone.localdate())
+        return (
+            self.status == self.Status.ACTIVE and self.deadline < timezone.localdate()
+        )
 
     def save(self, *args, **kwargs):
         if not self.slug:
             prefix = slugify(self.name) or "task"
             self.slug = f"{prefix}-{uuid4().hex}"
             if kwargs.get("update_fields") is not None:
-                kwargs["update_fields"] = (
-                    set(kwargs["update_fields"]) | {"slug"}
-                )
+                kwargs["update_fields"] = set(kwargs["update_fields"]) | {"slug"}
         super().save(*args, **kwargs)
 
     def get_absolute_url(self):

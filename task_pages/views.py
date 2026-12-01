@@ -2,10 +2,10 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Min, Q
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_http_methods, require_POST
 from django.utils import timezone
+from django.views.decorators.http import require_http_methods, require_POST
 
-from .forms import DueDateForm, SORTS, TaskFilterForm, TaskForm
+from .forms import SORTS, DueDateForm, TaskFilterForm, TaskForm
 from .models import Category, Task
 
 
@@ -36,8 +36,7 @@ def tasks(request):
             tasks_list = tasks_list.filter(name__icontains=data["q"])
         else:
             tasks_list = tasks_list.filter(
-                Q(name__icontains=data["q"])
-                | Q(category__name__icontains=data["q"])
+                Q(name__icontains=data["q"]) | Q(category__name__icontains=data["q"])
             )
     if data.get("date"):
         tasks_list = tasks_list.filter(deadline__lte=data["date"])
@@ -49,11 +48,42 @@ def tasks(request):
     )
     params = request.GET.copy()
     params.pop("page", None)
-    return render(request, "task_pages/task_list.html", {
-        "form": form, "tasks": page.object_list, "page_obj": page,
-        "query_params": params.urlencode(), "selected_category": category,
-        "sort": sort, "invalid_date": bool(form.errors.get("date")),
-    })
+    return render(
+        request,
+        "task_pages/task_list.html",
+        {
+            "form": form,
+            "tasks": page.object_list,
+            "page_obj": page,
+            "query_params": params.urlencode(),
+            "selected_category": category,
+            "sort": sort,
+            "invalid_date": bool(form.errors.get("date")),
+        },
+    )
+
+
+@require_http_methods(["GET"])
+def tasks_related_data(request):
+    tasks_list = (
+        Task.objects.annotate(
+            category_name=F("category__name"),
+        )
+        .values(
+            "id",
+            "name",
+            "category_name",
+            "deadline",
+        )
+        .order_by("deadline", "id")
+    )
+    return render(
+        request,
+        "task_pages/task_related_data.html",
+        {
+            "tasks": tasks_list,
+        },
+    )
 
 
 def task_detail(request, task_id=None, slug=None):
@@ -65,19 +95,33 @@ def task_detail(request, task_id=None, slug=None):
         task = None
     related_tasks = (
         task.category.tasks.exclude(pk=task.pk).select_related("category")[:3]
-        if task else []
+        if task
+        else []
     )
-    return render(request, "task_pages/task_detail.html", {
-        "task": task, "related_tasks": related_tasks,
-    }, status=200 if task else 404)
+    return render(
+        request,
+        "task_pages/task_detail.html",
+        {
+            "task": task,
+            "related_tasks": related_tasks,
+        },
+        status=200 if task else 404,
+    )
 
 
 def active_tasks(request):
-    tasks_list = Task.objects.with_category().active().order_by(
-        "deadline", "id",
+    tasks_list = (
+        Task.objects.with_category()
+        .active()
+        .order_by(
+            "deadline",
+            "id",
+        )
     )
     return render(
-        request, "task_pages/active_tasks.html", {"tasks": tasks_list},
+        request,
+        "task_pages/active_tasks.html",
+        {"tasks": tasks_list},
     )
 
 
@@ -85,14 +129,23 @@ def tasks_due(request):
     form = DueDateForm(request.GET or None)
     tasks_list = Task.objects.none()
     if form.is_bound and form.is_valid():
-        tasks_list = Task.objects.with_category().due_by(
-            form.cleaned_data["date"],
-        ).order_by("deadline", "id")
-    return render(request, "task_pages/tasks_due.html", {
-        "form": form, "tasks": tasks_list,
-        "due_date": request.GET.get("date"),
-        "invalid_date": bool(form.errors),
-    })
+        tasks_list = (
+            Task.objects.with_category()
+            .due_by(
+                form.cleaned_data["date"],
+            )
+            .order_by("deadline", "id")
+        )
+    return render(
+        request,
+        "task_pages/tasks_due.html",
+        {
+            "form": form,
+            "tasks": tasks_list,
+            "due_date": request.GET.get("date"),
+            "invalid_date": bool(form.errors),
+        },
+    )
 
 
 def statistics(request):
@@ -101,9 +154,13 @@ def statistics(request):
         active_count=Count("id", filter=Q(status=Task.Status.ACTIVE)),
         cancelled_count=Count("id", filter=Q(status=Task.Status.CANCELLED)),
         completed_count=Count("id", filter=Q(status=Task.Status.COMPLETED)),
-        overdue_count=Count("id", filter=Q(
-            status=Task.Status.ACTIVE, deadline__lt=timezone.localdate(),
-        )),
+        overdue_count=Count(
+            "id",
+            filter=Q(
+                status=Task.Status.ACTIVE,
+                deadline__lt=timezone.localdate(),
+            ),
+        ),
     )
     nearest = Task.objects.active().aggregate(
         nearest_deadline=Min("deadline"),
@@ -112,20 +169,26 @@ def statistics(request):
         category_name=F("name"),
         tasks_count=Count("tasks"),
         completed_count=Count(
-            "tasks", filter=Q(tasks__status=Task.Status.COMPLETED),
+            "tasks",
+            filter=Q(tasks__status=Task.Status.COMPLETED),
         ),
     ).order_by("-tasks_count", "name")
     busy_categories = by_category.filter(tasks_count__gt=1)
     empty_categories = Category.objects.filter(tasks__isnull=True).values_list(
-        "name", flat=True,
+        "name",
+        flat=True,
     )
-    return render(request, "task_pages/statistics.html", {
-        "summary": summary,
-        "nearest_deadline": nearest["nearest_deadline"],
-        "by_category": by_category,
-        "busy_categories": busy_categories,
-        "empty_categories": empty_categories,
-    })
+    return render(
+        request,
+        "task_pages/statistics.html",
+        {
+            "summary": summary,
+            "nearest_deadline": nearest["nearest_deadline"],
+            "by_category": by_category,
+            "busy_categories": busy_categories,
+            "empty_categories": empty_categories,
+        },
+    )
 
 
 @require_http_methods(["GET", "POST"])
@@ -153,16 +216,25 @@ def task_edit(request, task_id):
         task = form.save()
         messages.success(request, "Изменения сохранены.")
         return redirect(task)
-    return render(request, "task_pages/task_form.html", {
-        "form": form, "task": task,
-    })
+    return render(
+        request,
+        "task_pages/task_form.html",
+        {
+            "form": form,
+            "task": task,
+        },
+    )
 
 
 @require_POST
 def task_cancel(request, task_id):
     task = get_object_or_404(Task, pk=task_id)
-    changed = Task.objects.active().filter(pk=task.pk).update(
-        status=Task.Status.CANCELLED,
+    changed = (
+        Task.objects.active()
+        .filter(pk=task.pk)
+        .update(
+            status=Task.Status.CANCELLED,
+        )
     )
     if changed:
         messages.success(request, "Задача отменена.")
@@ -179,5 +251,7 @@ def task_delete(request, task_id):
         messages.success(request, "Задача удалена.")
         return redirect("tasks:list")
     return render(
-        request, "task_pages/task_confirm_delete.html", {"task": task},
+        request,
+        "task_pages/task_confirm_delete.html",
+        {"task": task},
     )

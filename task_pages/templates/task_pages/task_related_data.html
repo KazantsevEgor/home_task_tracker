@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block title %}Задачи и категории - Трекер домашних задач{% endblock %}
+
+{% block content %}
+    <h1>Задачи и категории</h1>
+    <p><a href="{% url 'tasks:list' %}">К списку задач</a></p>
+
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Задача</th>
+                <th>Категория</th>
+                <th>Срок</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for task in tasks %}
+                <tr>
+                    <td><a href="{% url 'tasks:detail' task.id %}">{{ task.name }}</a></td>
+                    <td>{{ task.category_name }}</td>
+                    <td>{{ task.deadline }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="3">Задачи не найдены.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

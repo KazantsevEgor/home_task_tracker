@@ -25,6 +25,7 @@
 
     <p>
         <a href="{% url 'tasks:due' %}">Найти задачи по сроку</a>
+        · <a href="{% url 'tasks:related_data' %}">Задачи и категории</a>
     </p>
 
     {% for task in tasks %}
